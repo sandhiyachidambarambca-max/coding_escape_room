@@ -10,10 +10,14 @@ import {
   Trophy,
   Zap,
   Users,
+  Clock,
+  Check,
+  XCircle,
 } from 'lucide-react';
 import { crmApi } from '../api/client';
 import { getInitials, statusBadgeClass } from '../utils/format';
 import { toStudentCode } from './PortalAuthView';
+import { DOMAIN_COURSES } from './StudentDomainView';
 
 export default function InternsDirectoryView({
   interns = [],
@@ -25,9 +29,9 @@ export default function InternsDirectoryView({
   const [search, setSearch] = useState('');
   const [trackFilter, setTrackFilter] = useState('All');
   const [showAdd, setShowAdd] = useState(false);
-  const [assignModalStudent, setAssignModalStudent] = useState(null);
-  const [selectedClassId, setSelectedClassId] = useState('');
+  const [assigningId, setAssigningId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [approvingId, setApprovingId] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [banner, setBanner] = useState('');
 
@@ -35,10 +39,8 @@ export default function InternsDirectoryView({
     full_name: '',
     email: '',
     college: '',
-    track: 'Full-Stack',
     mentor_name: 'Arjun Mehta',
     batch: 'Winter-2026-B',
-    enroll_class_id: '',
   });
 
   const filtered = interns.filter((i, idx) => {
@@ -61,32 +63,22 @@ export default function InternsDirectoryView({
         full_name: form.full_name,
         email: form.email,
         college: form.college,
-        track: form.track,
         mentor_name: form.mentor_name,
         batch: form.batch,
       });
 
       const createdIntern = createdRes?.intern;
-      if (createdIntern?.id && form.enroll_class_id) {
-        await crmApi.enrollStudentsInClass(Number(form.enroll_class_id), {
-          intern_id: Number(createdIntern.id),
-        });
-      }
-
       setShowAdd(false);
+      const loginCode = createdIntern?.intern_code ? toStudentCode(createdIntern.intern_code) : 'stu';
       setBanner(
-        form.enroll_class_id
-          ? `Added student "${form.full_name}" & enrolled into selected Class (Level 1 unlocked)!`
-          : `Added student "${form.full_name}" to directory!`
+        `Added student "${form.full_name}" (Student Login ID: ${loginCode} · Pass: 1234). Student can now pick their Domain!`
       );
       setForm({
         full_name: '',
         email: '',
         college: '',
-        track: 'Full-Stack',
         mentor_name: 'Arjun Mehta',
         batch: 'Winter-2026-B',
-        enroll_class_id: '',
       });
       await onRefreshAll();
     } catch (err) {
@@ -96,37 +88,77 @@ export default function InternsDirectoryView({
     }
   };
 
-  const openAssignClassModal = (student) => {
-    const existingClassIds = new Set(
-      enrollments
-        .filter((e) => Number(e.intern_id) === Number(student.id))
-        .map((e) => Number(e.class_id))
-    );
-    const available = classes.find((c) => !existingClassIds.has(Number(c.id))) || classes[0];
-    setAssignModalStudent(student);
-    setSelectedClassId(available ? String(available.id) : '');
-    setErrorMsg('');
-  };
-
-  const handleAssignClassSubmit = async (e) => {
-    e.preventDefault();
-    if (!assignModalStudent || !selectedClassId) return;
-    setSaving(true);
+  const handleDirectAssignClass = async (student) => {
+    setAssigningId(student.id);
     setErrorMsg('');
     try {
-      await crmApi.enrollStudentsInClass(Number(selectedClassId), {
-        intern_id: Number(assignModalStudent.id),
-      });
-      const cls = classes.find((c) => Number(c.id) === Number(selectedClassId));
-      setBanner(
-        `Assigned & enrolled "${assignModalStudent.full_name}" into "${cls?.title || 'Class'}" at Level 1!`
+      const existingClassIds = new Set(
+        enrollments
+          .filter((e) => Number(e.intern_id) === Number(student.id))
+          .map((e) => Number(e.class_id))
       );
-      setAssignModalStudent(null);
+
+      const preferredDomain =
+        student.requested_domain ||
+        (student.track && student.track !== 'Pending Domain' ? student.track : '');
+
+      const domainMatchedClass = preferredDomain
+        ? classes.find(
+            (c) =>
+              String(c.category || '').toLowerCase() === preferredDomain.toLowerCase() &&
+              !existingClassIds.has(Number(c.id))
+          )
+        : null;
+
+      if (domainMatchedClass) {
+        await crmApi.enrollStudentsInClass(Number(domainMatchedClass.id), {
+          intern_id: Number(student.id),
+        });
+        setBanner(
+          `Assigned "${domainMatchedClass.title}" to "${student.full_name}" — Student can start playing now!`
+        );
+      } else if (preferredDomain && existingClassIds.size === 0) {
+        await crmApi.approveInternDomain(Number(student.id), {
+          action: 'approve',
+          domain: preferredDomain,
+        });
+        setBanner(
+          `Assigned "${preferredDomain}" (100 Coding Levels) to "${student.full_name}" — Student can start playing now!`
+        );
+      } else {
+        const nextAvailableClass = classes.find((c) => !existingClassIds.has(Number(c.id)));
+        if (nextAvailableClass) {
+          await crmApi.enrollStudentsInClass(Number(nextAvailableClass.id), {
+            intern_id: Number(student.id),
+          });
+          setBanner(
+            `Assigned "${nextAvailableClass.title}" to "${student.full_name}" — Student can start playing now!`
+          );
+        } else {
+          const enrolledCats = new Set(
+            enrollments
+              .filter((e) => Number(e.intern_id) === Number(student.id))
+              .map((e) => String(e.class_category || '').toLowerCase())
+          );
+          const nextDomain =
+            DOMAIN_COURSES.find((d) => !enrolledCats.has(d.name.toLowerCase()))?.name ||
+            preferredDomain ||
+            'Java';
+          await crmApi.approveInternDomain(Number(student.id), {
+            action: 'approve',
+            domain: nextDomain,
+          });
+          setBanner(
+            `Assigned "${nextDomain}" (100 Coding Levels) to "${student.full_name}" — Student can start playing now!`
+          );
+        }
+      }
       await onRefreshAll();
     } catch (err) {
       setErrorMsg(err.message);
+      alert(err.message);
     } finally {
-      setSaving(false);
+      setAssigningId(null);
     }
   };
 
@@ -151,7 +183,30 @@ export default function InternsDirectoryView({
     }
   };
 
-  const tracks = ['All', 'Full-Stack', 'Backend PHP', 'Frontend React', 'DevOps & DB'];
+  const handleDomainDecision = async (student, action) => {
+    setApprovingId(student.id);
+    setErrorMsg('');
+    try {
+      const res = await crmApi.approveInternDomain(student.id, {
+        action,
+        domain: student.requested_domain || student.track,
+      });
+      setBanner(
+        res?.message ||
+          (action === 'approve'
+            ? `Approved ${student.requested_domain} for ${student.full_name}!`
+            : `Rejected domain request for ${student.full_name}.`)
+      );
+      await onRefreshAll();
+    } catch (err) {
+      setErrorMsg(err.message);
+    } finally {
+      setApprovingId(null);
+    }
+  };
+
+  const tracks = ['All', ...DOMAIN_COURSES.map((d) => d.name)];
+  const pendingDomainStudents = interns.filter((i) => i.domain_status === 'pending');
 
   const totalStudents = interns.length;
   const totalEnrolled = new Set(enrollments.map((e) => Number(e.intern_id))).size;
@@ -275,13 +330,98 @@ export default function InternsDirectoryView({
         </div>
       )}
 
+      {/* Pending Student Domain Approval Queue */}
+      {pendingDomainStudents.length > 0 && (
+        <div
+          className="card"
+          style={{
+            borderColor: 'rgba(245, 158, 11, 0.55)',
+            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(17, 20, 38, 0.96))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <div>
+              <h3 className="card-title" style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#fde68a' }}>
+                <Clock size={17} color="#fbbf24" /> Pending Student Domain Approvals ({pendingDomainStudents.length})
+              </h3>
+              <p className="card-subtitle">
+                Accept a student&apos;s chosen domain to automatically unlock 100 domain-specific coding escape levels for them!
+              </p>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {pendingDomainStudents.map((stu) => {
+              const stuCode = toStudentCode(stu.intern_code);
+              return (
+                <div
+                  key={stu.id}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                    padding: '10px 14px',
+                    borderRadius: 12,
+                    background: 'rgba(13, 16, 34, 0.85)',
+                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div className="avatar-circle" style={{ width: 32, height: 32, fontSize: 11, background: stu.avatar_color || '#8b5cf6' }}>
+                      {getInitials(stu.full_name)}
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                        {stu.full_name}{' '}
+                        <span className="badge badge-cyan font-mono" style={{ fontSize: 10 }}>{stuCode}</span>
+                      </div>
+                      <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        Chosen Domain:{' '}
+                        <strong style={{ color: '#22d3ee' }}>{stu.requested_domain}</strong> · {stu.college}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      disabled={approvingId === stu.id}
+                      onClick={() => handleDomainDecision(stu, 'approve')}
+                    >
+                      <Check size={14} />{' '}
+                      {approvingId === stu.id
+                        ? 'Approving...'
+                        : `Approve "${stu.requested_domain}" & Assign 100 Levels`}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-danger"
+                      disabled={approvingId === stu.id}
+                      onClick={() => handleDomainDecision(stu, 'reject')}
+                    >
+                      <XCircle size={14} /> Reject
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Students Table with Class Assignment, Level Progress & Scores */}
       <div className="card">
         <div className="card-header">
           <div>
             <h3 className="card-title">Manage Company Interns ({filtered.length})</h3>
             <p className="card-subtitle">
-              Add interns, enroll into Coding Escape Room classes, assign level sets, and track progress &amp; XP scores
+              Add interns, approve their chosen Domains, enroll into Coding Escape Room classes, and track progress &amp; XP scores
             </p>
           </div>
         </div>
@@ -292,6 +432,7 @@ export default function InternsDirectoryView({
               <tr>
                 <th>Student &amp; Login ID</th>
                 <th>Track &amp; Batch</th>
+                <th>Student Domain Status</th>
                 <th>Assigned Class</th>
                 <th>100-Level Progress</th>
                 <th>XP Score</th>
@@ -343,6 +484,47 @@ export default function InternsDirectoryView({
                       <div style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
                         {intern.college} · {intern.batch}
                       </div>
+                    </td>
+                    <td>
+                      {intern.domain_status === 'pending' ? (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                          <span className="badge badge-amber" style={{ fontSize: 11 }}>
+                            <Clock size={11} /> Pending: {intern.requested_domain}
+                          </span>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-primary"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              disabled={approvingId === intern.id}
+                              onClick={() => handleDomainDecision(intern, 'approve')}
+                            >
+                              <Check size={11} /> Accept
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-danger"
+                              style={{ padding: '3px 8px', fontSize: 11 }}
+                              disabled={approvingId === intern.id}
+                              onClick={() => handleDomainDecision(intern, 'reject')}
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      ) : intern.domain_status === 'approved' ? (
+                        <span className="badge badge-emerald" style={{ fontSize: 11 }}>
+                          <CheckCircle2 size={11} /> Approved: {intern.requested_domain || intern.track}
+                        </span>
+                      ) : intern.domain_status === 'rejected' ? (
+                        <span className="badge badge-rose" style={{ fontSize: 11 }}>
+                          Rejected ({intern.requested_domain || '—'})
+                        </span>
+                      ) : (
+                        <span className="badge badge-violet" style={{ fontSize: 11 }}>
+                          Awaiting Student Choice
+                        </span>
+                      )}
                     </td>
                     <td>
                       {primaryEnr ? (
@@ -400,9 +582,15 @@ export default function InternsDirectoryView({
                         <button
                           type="button"
                           className="btn btn-sm btn-primary"
-                          onClick={() => openAssignClassModal(intern)}
+                          disabled={assigningId === intern.id}
+                          onClick={() => handleDirectAssignClass(intern)}
                         >
-                          <GraduationCap size={13} /> {primaryEnr ? 'Assign Class' : 'Enroll'}
+                          <GraduationCap size={13} />{' '}
+                          {assigningId === intern.id
+                            ? 'Assigning...'
+                            : primaryEnr
+                            ? 'Assign Class'
+                            : 'Enroll'}
                         </button>
                         {primaryEnr && onLaunchStudentTrack && (
                           <button
@@ -428,7 +616,7 @@ export default function InternsDirectoryView({
               })}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
+                  <td colSpan={8} style={{ textAlign: 'center', color: 'var(--text-secondary)', padding: 28 }}>
                     No students found.
                   </td>
                 </tr>
@@ -438,12 +626,12 @@ export default function InternsDirectoryView({
         </div>
       </div>
 
-      {/* Add & Enroll Student Modal */}
+      {/* Add Student Modal */}
       {showAdd && (
         <div className="modal-backdrop">
           <div className="modal-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ fontSize: 17 }}>Add &amp; Enroll Student</h3>
+              <h3 style={{ fontSize: 17 }}>Add Student</h3>
               <button className="btn btn-sm" onClick={() => setShowAdd(false)}>
                 <X size={14} />
               </button>
@@ -473,30 +661,15 @@ export default function InternsDirectoryView({
                   />
                 </div>
               </div>
-              <div className="form-grid-2">
-                <div>
-                  <label className="field-label">College / Institution</label>
-                  <input
-                    className="input"
-                    required
-                    placeholder="e.g. Anna University CEG"
-                    value={form.college}
-                    onChange={(e) => setForm({ ...form, college: e.target.value })}
-                  />
-                </div>
-                <div>
-                  <label className="field-label">Skill Track</label>
-                  <select
-                    className="select"
-                    value={form.track}
-                    onChange={(e) => setForm({ ...form, track: e.target.value })}
-                  >
-                    <option value="Full-Stack">Full-Stack</option>
-                    <option value="Backend PHP">Backend PHP</option>
-                    <option value="Frontend React">Frontend React</option>
-                    <option value="DevOps & DB">DevOps &amp; DB</option>
-                  </select>
-                </div>
+              <div>
+                <label className="field-label">College / Institution</label>
+                <input
+                  className="input"
+                  required
+                  placeholder="e.g. Anna University CEG"
+                  value={form.college}
+                  onChange={(e) => setForm({ ...form, college: e.target.value })}
+                />
               </div>
               <div className="form-grid-2">
                 <div>
@@ -518,71 +691,12 @@ export default function InternsDirectoryView({
                   />
                 </div>
               </div>
-              <div>
-                <label className="field-label">Assign &amp; Enroll in Class Immediately (Optional)</label>
-                <select
-                  className="select"
-                  value={form.enroll_class_id}
-                  onChange={(e) => setForm({ ...form, enroll_class_id: e.target.value })}
-                >
-                  <option value="">-- Add to Directory Only --</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.class_code} — {c.title} ({c.level_count || c.total_levels} Levels)
-                    </option>
-                  ))}
-                </select>
-              </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
                 <button type="button" className="btn" onClick={() => setShowAdd(false)}>
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
                   {saving ? 'Saving...' : 'Add Student'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Assign Class / Enroll Modal */}
-      {assignModalStudent && (
-        <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 460 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3 style={{ fontSize: 17 }}>Assign Class &amp; Enroll Student</h3>
-              <button className="btn btn-sm" onClick={() => setAssignModalStudent(null)}>
-                <X size={14} />
-              </button>
-            </div>
-            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-              Student: <strong style={{ color: '#f8fafc' }}>{assignModalStudent.full_name}</strong> ({assignModalStudent.intern_code})
-            </div>
-            {errorMsg && <div className="badge badge-rose">{errorMsg}</div>}
-            <form onSubmit={handleAssignClassSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div>
-                <label className="field-label">Select 100-Level Class</label>
-                <select
-                  className="select"
-                  required
-                  value={selectedClassId}
-                  onChange={(e) => setSelectedClassId(e.target.value)}
-                >
-                  <option value="">Choose class...</option>
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.class_code} — {c.title} ({c.level_count || c.total_levels} Levels)
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button type="button" className="btn" onClick={() => setAssignModalStudent(null)}>
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={saving || !selectedClassId}>
-                  {saving ? 'Enrolling...' : 'Enroll at Level 1'}
                 </button>
               </div>
             </form>

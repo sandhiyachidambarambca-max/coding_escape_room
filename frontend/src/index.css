@@ -2148,21 +2148,21 @@ textarea {
    ========================================================= */
 .crm-admin-shell {
   min-height: 100vh;
-  display: flex;
   background: var(--bg-canvas);
-  color: var(--text-main);
+  color: var(--text-primary);
 }
 
 .crm-sidebar {
   width: 268px;
-  flex-shrink: 0;
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 0;
+  bottom: 0;
   height: 100vh;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background: linear-gradient(180deg, rgba(16, 17, 36, 0.98) 0%, rgba(11, 11, 24, 0.99) 100%);
+  background: linear-gradient(180deg, rgba(16, 17, 36, 0.99) 0%, rgba(11, 11, 24, 0.99) 100%);
   border-right: 1px solid rgba(168, 85, 247, 0.22);
   padding: 18px 14px;
   z-index: 60;
@@ -2221,7 +2221,7 @@ textarea {
 
 .crm-nav-item:hover {
   background: rgba(168, 85, 247, 0.12);
-  color: var(--text-main);
+  color: var(--text-primary);
   border-color: rgba(168, 85, 247, 0.25);
   transform: translateX(2px);
 }
@@ -2243,15 +2243,19 @@ textarea {
 }
 
 .crm-main-area {
-  flex: 1;
+  margin-left: 268px;
+  width: calc(100% - 268px);
   min-width: 0;
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
 .crm-topbar {
-  position: sticky;
+  position: fixed;
   top: 0;
+  left: 268px;
+  right: 0;
   z-index: 45;
   height: 64px;
   display: flex;
@@ -2259,7 +2263,7 @@ textarea {
   justify-content: space-between;
   gap: 14px;
   padding: 0 24px;
-  background: rgba(14, 15, 32, 0.88);
+  background: rgba(14, 15, 32, 0.92);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid rgba(168, 85, 247, 0.2);
 }
@@ -2280,13 +2284,13 @@ textarea {
   border-radius: 10px;
   border: 1px solid rgba(168, 85, 247, 0.35);
   background: rgba(25, 26, 52, 0.85);
-  color: var(--text-main);
+  color: var(--text-primary);
   cursor: pointer;
 }
 
 .crm-content-body {
   flex: 1;
-  padding: 22px 24px 36px;
+  padding: 86px 24px 36px;
   max-width: 1480px;
   width: 100%;
   margin: 0 auto;
@@ -2298,16 +2302,16 @@ textarea {
 
 @media (max-width: 960px) {
   .crm-sidebar {
-    position: fixed;
-    left: 0;
-    top: 0;
-    bottom: 0;
     transform: translateX(-100%);
     transition: transform 0.24s var(--ease-smooth);
     box-shadow: 12px 0 32px rgba(0, 0, 0, 0.55);
   }
   .crm-sidebar.open {
     transform: translateX(0);
+  }
+  .crm-main-area {
+    margin-left: 0;
+    width: 100%;
   }
   .crm-sidebar-toggle {
     display: inline-flex;
@@ -2320,9 +2324,10 @@ textarea {
     z-index: 55;
   }
   .crm-topbar {
+    left: 0;
     padding: 0 14px;
   }
   .crm-content-body {
-    padding: 16px 14px 28px;
+    padding: 82px 14px 28px;
   }
 }

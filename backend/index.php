@@ -73,6 +73,12 @@ try {
     if ($method === 'POST' && $route === '/interns') {
         InternController::store($pdo);
     }
+    if (preg_match('#^/interns/(\d+)/request-domain$#', $route, $m) && $method === 'POST') {
+        InternController::requestDomain($pdo, (int) $m[1]);
+    }
+    if (preg_match('#^/interns/(\d+)/approve-domain$#', $route, $m) && $method === 'POST') {
+        InternController::approveDomain($pdo, (int) $m[1]);
+    }
     if (preg_match('#^/interns/(\d+)$#', $route, $m)) {
         $internId = (int) $m[1];
         if ($method === 'PUT' || $method === 'PATCH') {

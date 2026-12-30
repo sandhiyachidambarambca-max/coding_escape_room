@@ -44,7 +44,31 @@ export default function AdminMonitorView({
 
   const [assignModal, setAssignModal] = useState(null);
   const [savingAction, setSavingAction] = useState(false);
+  const [approvingDomainId, setApprovingDomainId] = useState(null);
   const [crmBanner, setCrmBanner] = useState('');
+
+  const pendingDomainStudents = interns.filter((i) => i.domain_status === 'pending');
+
+  const handleDomainApproval = async (student, action) => {
+    setApprovingDomainId(student.id);
+    try {
+      const res = await crmApi.approveInternDomain(student.id, {
+        action,
+        domain: student.requested_domain || student.track,
+      });
+      setCrmBanner(
+        res?.message ||
+          (action === 'approve'
+            ? `Approved "${student.requested_domain}" for ${student.full_name}!`
+            : `Rejected domain request for ${student.full_name}.`)
+      );
+      if (onRefreshAll) await onRefreshAll();
+    } catch (err) {
+      alert(err.message);
+    } finally {
+      setApprovingDomainId(null);
+    }
+  };
 
   const summary = rewardsData?.summary || {
     total_rewards: 0,
@@ -134,7 +158,20 @@ export default function AdminMonitorView({
 
   // Performance Analytics by Track
   const trackAnalytics = useMemo(() => {
-    const tracks = ['Full-Stack', 'Backend PHP', 'Frontend React', 'DevOps & DB'];
+    const coreTracks = [
+      'Java',
+      'Python',
+      'MERN Stack',
+      'React.js',
+      'Data Science',
+      'AI',
+      'Machine Learning',
+      'DevOps',
+      'Web Development',
+    ];
+    const studentTracks = crmStudents.map((s) => s.track).filter(Boolean);
+    const ordered = Array.from(new Set([...coreTracks.filter((t) => studentTracks.includes(t)), ...studentTracks]));
+    const tracks = ordered.length > 0 ? ordered : ['Java', 'Python', 'React.js', 'DevOps'];
     return tracks.map((tr) => {
       const group = crmStudents.filter((s) => s.track === tr);
       const count = group.length;
@@ -369,6 +406,67 @@ export default function AdminMonitorView({
           </button>
         </div>
       </div>
+
+      {pendingDomainStudents.length > 0 && (
+        <div
+          className="card"
+          style={{
+            borderColor: 'rgba(245, 158, 11, 0.55)',
+            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(17, 20, 38, 0.96))',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 10,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 14.5, color: '#fde68a', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Clock size={16} color="#fbbf24" /> Student Domain Requests Pending Approval ({pendingDomainStudents.length})
+            </strong>
+          </div>
+          {pendingDomainStudents.map((stu) => (
+            <div
+              key={stu.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 10,
+                flexWrap: 'wrap',
+                padding: '9px 12px',
+                borderRadius: 10,
+                background: 'rgba(13, 16, 34, 0.85)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+              }}
+            >
+              <div style={{ fontSize: 13 }}>
+                <strong>{stu.full_name}</strong> ({toStudentCode(stu.intern_code)}) requested{' '}
+                <span className="badge badge-cyan">{stu.requested_domain}</span>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={approvingDomainId === stu.id}
+                  onClick={() => handleDomainApproval(stu, 'approve')}
+                >
+                  <CheckCircle2 size={13} />{' '}
+                  {approvingDomainId === stu.id
+                    ? 'Approving...'
+                    : `Approve "${stu.requested_domain}" & Unlock 100 Levels`}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-danger"
+                  disabled={approvingDomainId === stu.id}
+                  onClick={() => handleDomainApproval(stu, 'reject')}
+                >
+                  Reject
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {crmBanner && (
         <div

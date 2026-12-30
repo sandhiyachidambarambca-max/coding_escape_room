@@ -110,7 +110,6 @@ export default function PortalAuthView({
     const matchedIdx = interns.findIndex((i) => Number(i.id) === Number(matched.id));
     const enrollment =
       enrollments.find((enr) => Number(enr.intern_id) === Number(matched.id)) ||
-      enrollments[0] ||
       null;
     onLoginStudent(matched, enrollment, toStudentCode(matched.intern_code, matchedIdx));
   };

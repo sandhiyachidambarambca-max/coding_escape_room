@@ -327,9 +327,10 @@ class ClassController
     public static function enroll(PDO $pdo, int $classId): void
     {
         $body = getJsonBody();
-        $clsStmt = $pdo->prepare('SELECT id FROM classes WHERE id = :id');
+        $clsStmt = $pdo->prepare('SELECT id, category FROM classes WHERE id = :id');
         $clsStmt->execute([':id' => $classId]);
-        if (!$clsStmt->fetch()) {
+        $cls = $clsStmt->fetch();
+        if (!$cls) {
             jsonError('Class not found.', 404);
         }
 
@@ -349,11 +350,22 @@ class ClassController
             INSERT IGNORE INTO student_class_enrollments (intern_id, class_id, current_level, completed_levels, total_score, status)
             VALUES (:iid, :cid, 1, 0, 0, 'In Progress')
         ");
+        $updDom = $pdo->prepare("
+            UPDATE interns
+            SET requested_domain = :dom,
+                track = :track,
+                domain_status = 'approved',
+                domain_approved_at = COALESCE(domain_approved_at, NOW()),
+                first_domain_chosen_at = COALESCE(first_domain_chosen_at, domain_requested_at, NOW())
+            WHERE id = :iid
+        ");
 
         $enrolled = 0;
+        $cat = trim((string) ($cls['category'] ?? '')) ?: 'Java';
         foreach ($internIds as $iid) {
             $ins->execute([':iid' => $iid, ':cid' => $classId]);
             $enrolled += $ins->rowCount();
+            $updDom->execute([':dom' => $cat, ':track' => $cat, ':iid' => $iid]);
             $eRow = $pdo->prepare('SELECT id FROM student_class_enrollments WHERE intern_id = :iid AND class_id = :cid');
             $eRow->execute([':iid' => $iid, ':cid' => $classId]);
             $newEid = (int) $eRow->fetchColumn();
@@ -1001,6 +1013,42 @@ class ClassController
             'password_hash' => ['md5', 'sha1', 'crypt'],
             'put' => ['POST', 'GET', 'PATCH'],
             'commit' => ['ROLLBACK', 'SAVEPOINT', 'BEGIN'],
+            'void' => ['int', 'String', 'boolean'],
+            'equals' => ['==', 'compareTo', 'matches'],
+            'final' => ['static', 'const', 'abstract'],
+            'arraylist' => ['LinkedList', 'HashSet', 'Vector'],
+            'extends' => ['implements', 'super', 'inherits'],
+            'implements' => ['extends', 'overrides', 'imports'],
+            'hashmap' => ['TreeMap', 'ArrayList', 'HashSet'],
+            'override' => ['Deprecated', 'SuppressWarnings', 'FunctionalInterface'],
+            'catch' => ['finally', 'throw', 'except'],
+            'restcontroller' => ['Service', 'Repository', 'Component'],
+            'synchronized' => ['volatile', 'transient', 'atomic'],
+            'findone' => ['findMany', 'getOne', 'selectOne'],
+            '$set' => ['$push', '$inc', '$unset'],
+            '$match' => ['$group', '$project', '$sort'],
+            'verify' => ['sign', 'decode', 'encrypt'],
+            'read_csv' => ['load_csv', 'open_csv', 'import_csv'],
+            'dropna' => ['fillna', 'isna', 'drop'],
+            'groupby' => ['sort_values', 'pivot', 'filter'],
+            'temperature' => ['top_k', 'seed', 'max_tokens'],
+            'rag' => ['FineTuning', 'Dropout', 'PCA'],
+            'cosine' => ['manhattan', 'hamming', 'jaccard'],
+            'attention' => ['Convolution', 'Pooling', 'Recurrence'],
+            'def' => ['func', 'function', 'lambda'],
+            'len' => ['size', 'count', 'length'],
+            'lambda' => ['def', 'yield', 'async'],
+            'train_test_split' => ['cross_val_score', 'GridSearchCV', 'fit_transform'],
+            'standardscaler' => ['MinMaxScaler', 'PCA', 'LabelEncoder'],
+            'overfitting' => ['underfitting', 'vanishing', 'drift'],
+            'from' => ['RUN', 'CMD', 'COPY'],
+            'build' => ['run', 'push', 'exec'],
+            'chmod' => ['chown', 'chgrp', 'sudo'],
+            'proxy_pass' => ['listen', 'root', 'rewrite'],
+            'flex' => ['block', 'inline', 'float'],
+            'queryselector' => ['getElementById', 'getElementsByClass', 'createElement'],
+            'localstorage' => ['sessionStorage', 'cookies', 'indexedDB'],
+            'textcontent' => ['innerHTML', 'outerHTML', 'value'],
         ];
 
         $typeFallbacks = [

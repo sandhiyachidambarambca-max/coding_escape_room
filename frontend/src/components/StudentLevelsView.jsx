@@ -38,6 +38,7 @@ const ZONES = [
 
 export default function StudentLevelsView({
   enrollments,
+  activeIntern = null,
   selectedEnrollmentId,
   launchLevelTarget,
   onClearLaunchTarget,
@@ -260,16 +261,30 @@ export default function StudentLevelsView({
     levels[0];
 
   if (enrollments.length === 0) {
+    const domStatus = activeIntern?.domain_status || 'not_selected';
+    const reqDom = activeIntern?.requested_domain || '';
     return (
       <div className="card" style={{ textAlign: 'center', padding: 48 }}>
         <Gamepad2 size={38} color="#d946ef" style={{ marginBottom: 10 }} />
-        <h3 style={{ fontSize: 18, marginBottom: 8 }}>No Active Quests Assigned Yet</h3>
-        <p style={{ color: 'var(--text-secondary)', marginBottom: 16 }}>
-          Your 100-level quest campaign will appear here once enrolled.
+        <h3 style={{ fontSize: 18, marginBottom: 8 }}>
+          {!isAdminMode && domStatus === 'pending'
+            ? `Waiting for Admin Approval (${reqDom})`
+            : 'Choose Your Domain to Unlock 100 Coding Levels'}
+        </h3>
+        <p style={{ color: 'var(--text-secondary)', marginBottom: 16, maxWidth: 520, marginInline: 'auto' }}>
+          {isAdminMode
+            ? 'Your 100-level quest campaign will appear here once enrolled.'
+            : domStatus === 'pending'
+            ? `You requested the "${reqDom}" domain. Once Admin accepts it in Manage Students / Admin Monitor, your 100 domain-specific questions will unlock here automatically!`
+            : 'Select your preferred course (Java, MERN Stack, Data Science, AI, React.js, Python, Machine Learning, DevOps, or Web Development) in the Domain tab.'}
         </p>
-        {isAdminMode && (
+        {isAdminMode ? (
           <button className="btn btn-primary" onClick={() => onNavigate('classes')}>
             Go to Admin Classes
+          </button>
+        ) : (
+          <button className="btn btn-primary" onClick={() => onNavigate('domain')}>
+            Open Domain Selector <ArrowRight size={15} />
           </button>
         )}
       </div>

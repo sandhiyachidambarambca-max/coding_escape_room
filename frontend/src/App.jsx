@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   UserCheck,
   Eye,
+  Layers,
 } from 'lucide-react';
 import { crmApi } from './api/client';
 import { getInitials } from './utils/format';
@@ -25,6 +26,7 @@ import AdminMonitorView from './components/AdminMonitorView';
 import InternsDirectoryView from './components/InternsDirectoryView';
 import AdminClassesView from './components/AdminClassesView';
 import StudentLevelsView from './components/StudentLevelsView';
+import StudentDomainView from './components/StudentDomainView';
 import CompanyRewardsView from './components/CompanyRewardsView';
 import LeaderboardsView from './components/LeaderboardsView';
 import ProfileView from './components/ProfileView';
@@ -34,6 +36,7 @@ const SESSION_STORAGE_KEY = 'codeverse_portal_session_v1';
 
 const PLAYER_NAV = [
   { id: 'overview', label: 'Arena Home', icon: Home },
+  { id: 'domain', label: 'Domain', icon: Layers },
   { id: 'levels', label: '100 Levels', icon: Gamepad2 },
   { id: 'leaderboard', label: 'Leaderboard', icon: Crown },
   { id: 'rewards', label: 'Rewards Vault', icon: Gift },
@@ -175,10 +178,22 @@ export default function App() {
         setSelectedEnrollmentId((prev) => {
           const saved = readStoredSession();
           if (saved?.role === 'student' && saved?.internId) {
-            const matchedEnr = enrList.find(
+            const matchedIntern = (intRes.interns || []).find(
+              (i) => Number(i.id) === Number(saved.internId)
+            );
+            const ownEnrs = enrList.filter(
               (e) => Number(e.intern_id) === Number(saved.internId)
             );
-            if (matchedEnr) return matchedEnr.id;
+            if (matchedIntern?.domain_status === 'approved' && matchedIntern?.requested_domain) {
+              const domMatch = ownEnrs.find(
+                (e) =>
+                  String(e.class_category || '').toLowerCase() ===
+                  String(matchedIntern.requested_domain).toLowerCase()
+              );
+              if (domMatch) return domMatch.id;
+            }
+            const newestOwn = [...ownEnrs].sort((a, b) => Number(b.id) - Number(a.id))[0];
+            return newestOwn ? newestOwn.id : null;
           }
           if (prev && enrList.some((e) => Number(e.id) === Number(prev))) return prev;
           const preferred =
@@ -314,10 +329,39 @@ export default function App() {
 
   const navItems = isAdminMode ? ADMIN_NAV : PLAYER_NAV;
 
-  const activePlayer =
-    enrollments.find((e) => Number(e.id) === Number(selectedEnrollmentId)) || enrollments[0] || null;
+  const loggedInIntern =
+    !isAdminMode && authSession?.internId
+      ? interns.find((i) => Number(i.id) === Number(authSession.internId)) || null
+      : null;
 
-  const activeInternId = activePlayer ? Number(activePlayer.intern_id) : null;
+  const studentOwnedEnrollments =
+    !isAdminMode && authSession?.internId
+      ? enrollments.filter((e) => Number(e.intern_id) === Number(authSession.internId))
+      : enrollments;
+
+  const activePlayer = !isAdminMode
+    ? studentOwnedEnrollments.find((e) => Number(e.id) === Number(selectedEnrollmentId)) ||
+      (loggedInIntern?.domain_status === 'approved' && loggedInIntern?.requested_domain
+        ? studentOwnedEnrollments.find(
+            (e) =>
+              String(e.class_category || '').toLowerCase() ===
+              String(loggedInIntern.requested_domain).toLowerCase()
+          )
+        : null) ||
+      studentOwnedEnrollments[0] ||
+      null
+    : enrollments.find((e) => Number(e.id) === Number(selectedEnrollmentId)) || enrollments[0] || null;
+
+  const activeInternId = !isAdminMode
+    ? authSession?.internId
+      ? Number(authSession.internId)
+      : null
+    : activePlayer
+    ? Number(activePlayer.intern_id)
+    : null;
+
+  const pendingDomainInterns = interns.filter((i) => i.domain_status === 'pending');
+
   const scopedHeaderRewards =
     !isAdminMode && activeInternId
       ? (rewardsData.rewards || []).filter((rw) => Number(rw.intern_id) === activeInternId)
@@ -325,6 +369,47 @@ export default function App() {
 
   const notifications = useMemo(() => {
     const items = [];
+    if (isAdminMode) {
+      pendingDomainInterns.slice(0, 4).forEach((stu) => {
+        items.push({
+          id: `dom-req-${stu.id}-${stu.requested_domain}`,
+          title: `Domain Approval Needed`,
+          desc: `${stu.full_name} chose "${stu.requested_domain}" — click to accept & unlock 100 levels`,
+          badge: 'Domain',
+          badgeClass: 'badge-amber',
+          onClick: () => handleNavigate('interns'),
+        });
+      });
+    } else if (loggedInIntern) {
+      if (loggedInIntern.domain_status === 'not_selected' || loggedInIntern.domain_status === 'rejected') {
+        items.push({
+          id: `choose-dom-${loggedInIntern.id}-${loggedInIntern.domain_status}`,
+          title: 'Choose Your Domain Course',
+          desc: 'Pick Java, MERN Stack, Data Science, AI, React.js, Python, ML, DevOps, or Web Dev.',
+          badge: 'Action',
+          badgeClass: 'badge-cyan',
+          onClick: () => handleNavigate('domain'),
+        });
+      } else if (loggedInIntern.domain_status === 'pending') {
+        items.push({
+          id: `pend-dom-${loggedInIntern.id}-${loggedInIntern.requested_domain}`,
+          title: `Domain Pending Admin Approval`,
+          desc: `Requested "${loggedInIntern.requested_domain}". Waiting for Admin approval.`,
+          badge: 'Pending',
+          badgeClass: 'badge-amber',
+          onClick: () => handleNavigate('domain'),
+        });
+      } else if (loggedInIntern.domain_status === 'approved' && loggedInIntern.requested_domain) {
+        items.push({
+          id: `app-dom-${loggedInIntern.id}-${loggedInIntern.requested_domain}`,
+          title: `Domain Approved: ${loggedInIntern.requested_domain}`,
+          desc: 'Your 100 domain coding levels are unlocked!',
+          badge: 'Approved',
+          badgeClass: 'badge-emerald',
+          onClick: () => handleNavigate('levels'),
+        });
+      }
+    }
     if (activePlayer && activePlayer.status !== 'Completed') {
       items.push({
         id: `daily-${activePlayer.id}-${activePlayer.current_level}`,
@@ -627,7 +712,9 @@ export default function App() {
         {!isAdminMode && activeTab === 'overview' && (
           <OverviewView
             dashboard={dashboard}
-            enrollments={enrollments}
+            enrollments={studentOwnedEnrollments}
+            allEnrollments={enrollments}
+            activeIntern={loggedInIntern}
             classes={classes}
             rooms={rooms}
             authSession={authSession}
@@ -638,9 +725,19 @@ export default function App() {
             onLaunchStudentTrack={handleLaunchStudentTrack}
           />
         )}
+        {!isAdminMode && activeTab === 'domain' && (
+          <StudentDomainView
+            activeIntern={loggedInIntern}
+            enrollments={studentOwnedEnrollments}
+            onNavigate={handleNavigate}
+            onLaunchStudentTrack={handleLaunchStudentTrack}
+            onRefreshAll={loadAll}
+          />
+        )}
         {activeTab === 'levels' && (
           <StudentLevelsView
-            enrollments={enrollments}
+            enrollments={isAdminMode ? enrollments : studentOwnedEnrollments}
+            activeIntern={loggedInIntern}
             selectedEnrollmentId={selectedEnrollmentId}
             launchLevelTarget={launchLevelTarget}
             onClearLaunchTarget={() => setLaunchLevelTarget(null)}
@@ -664,7 +761,8 @@ export default function App() {
         {activeTab === 'rewards' && (
           <CompanyRewardsView
             rewardsData={rewardsData}
-            enrollments={enrollments}
+            enrollments={isAdminMode ? enrollments : studentOwnedEnrollments}
+            activeIntern={loggedInIntern}
             attempts={attempts}
             selectedEnrollmentId={selectedEnrollmentId}
             onSelectEnrollment={setSelectedEnrollmentId}
@@ -676,7 +774,8 @@ export default function App() {
         {activeTab === 'profile' && (
           <ProfileView
             interns={interns}
-            enrollments={enrollments}
+            enrollments={isAdminMode ? enrollments : studentOwnedEnrollments}
+            activeIntern={loggedInIntern}
             attempts={attempts}
             dashboard={dashboard}
             selectedEnrollmentId={selectedEnrollmentId}
@@ -775,6 +874,11 @@ export default function App() {
                     </span>
                     {item.id === 'rewards' && scopedHeaderRewards.length > 0 && (
                       <span className="nav-badge font-mono">{scopedHeaderRewards.length}</span>
+                    )}
+                    {item.id === 'interns' && pendingDomainInterns.length > 0 && (
+                      <span className="nav-badge font-mono" style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}>
+                        {pendingDomainInterns.length}
+                      </span>
                     )}
                   </button>
                 );
@@ -923,6 +1027,11 @@ export default function App() {
                     {item.id === 'rewards' && scopedHeaderRewards.length > 0 && (
                       <span className="nav-badge font-mono">{scopedHeaderRewards.length}</span>
                     )}
+                    {item.id === 'domain' && loggedInIntern && loggedInIntern.domain_status !== 'approved' && (
+                      <span className="nav-badge font-mono" style={{ background: 'linear-gradient(135deg, #06b6d4, #8b5cf6)' }}>
+                        !
+                      </span>
+                    )}
                   </button>
                 );
               })}
@@ -932,7 +1041,7 @@ export default function App() {
           <div className="header-right">
             {renderNotificationsBell()}
 
-            {authSession && !isAdminMode && activePlayer && (
+            {authSession && !isAdminMode && (activePlayer || loggedInIntern) && (
               <div
                 className="player-chip"
                 onClick={() => handleNavigate('profile')}
@@ -944,19 +1053,24 @@ export default function App() {
                     width: 28,
                     height: 28,
                     fontSize: 10.5,
-                    background: activePlayer.avatar_color || 'linear-gradient(135deg, #8b5cf6, #d946ef)',
+                    background:
+                      activePlayer?.avatar_color ||
+                      loggedInIntern?.avatar_color ||
+                      'linear-gradient(135deg, #8b5cf6, #d946ef)',
                     border: '1.5px solid #22d3ee',
                   }}
                 >
-                  {getInitials(activePlayer.intern_name)}
+                  {getInitials(activePlayer?.intern_name || loggedInIntern?.full_name || authSession.name)}
                 </div>
                 <div style={{ lineHeight: 1.2 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700 }}>{activePlayer.intern_name}</div>
+                  <div style={{ fontSize: 12, fontWeight: 700 }}>
+                    {activePlayer?.intern_name || loggedInIntern?.full_name || authSession.name}
+                  </div>
                   <div style={{ fontSize: 10, color: '#9ca3af' }}>
                     <span className="font-mono" style={{ color: '#22d3ee' }}>
                       {authSession.loginId}
                     </span>{' '}
-                    · Lv.{activePlayer.current_level}
+                    · Lv.{activePlayer?.current_level || 1}
                   </div>
                 </div>
               </div>

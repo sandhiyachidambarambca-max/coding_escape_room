@@ -42,6 +42,16 @@ export const crmApi = {
     request(`/interns/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
   deleteIntern: (id) =>
     request(`/interns/${id}`, { method: 'DELETE' }),
+  requestInternDomain: (id, domain) =>
+    request(`/interns/${id}/request-domain`, {
+      method: 'POST',
+      body: JSON.stringify({ domain }),
+    }),
+  approveInternDomain: (id, payload) =>
+    request(`/interns/${id}/approve-domain`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   getRooms: () => request('/rooms'),
   getRoom: (id, mode = 'admin') => request(`/rooms/${id}?mode=${mode}`),

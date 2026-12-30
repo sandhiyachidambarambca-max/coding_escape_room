@@ -28,7 +28,7 @@ CREATE TABLE interns (
   full_name VARCHAR(120) NOT NULL,
   email VARCHAR(150) NOT NULL UNIQUE,
   college VARCHAR(150) NOT NULL,
-  track ENUM('Full-Stack', 'Backend PHP', 'Frontend React', 'DevOps & DB') NOT NULL DEFAULT 'Full-Stack',
+  track VARCHAR(80) NOT NULL DEFAULT 'Pending Domain',
   mentor_name VARCHAR(120) NOT NULL,
   batch VARCHAR(60) NOT NULL,
   avatar_color VARCHAR(20) NOT NULL DEFAULT '#10b981',
@@ -217,14 +217,14 @@ CREATE TABLE company_rewards (
 -- ============================================================
 
 INSERT INTO interns (intern_code, full_name, email, college, track, mentor_name, batch, avatar_color, status) VALUES
-('INT-2026-01', 'Kavya Ramanathan', 'kavya.r@interns.dev', 'Anna University CEG', 'Full-Stack', 'Arjun Mehta', 'Winter-2026-A', '#10b981', 'Cleared'),
-('INT-2026-02', 'Rohan Deshmukh', 'rohan.d@interns.dev', 'PSG Tech Coimbatore', 'Backend PHP', 'Priya Nair', 'Winter-2026-A', '#06b6d4', 'Active'),
-('INT-2026-03', 'Sneha Krishnan', 'sneha.k@interns.dev', 'NIT Trichy', 'Frontend React', 'Arjun Mehta', 'Winter-2026-A', '#8b5cf6', 'Cleared'),
-('INT-2026-04', 'Vikramaditya S', 'vikram.s@interns.dev', 'VIT Vellore', 'DevOps & DB', 'Karthik Raja', 'Winter-2026-A', '#f59e0b', 'Under Review'),
-('INT-2026-05', 'Ananya Subramanian', 'ananya.s@interns.dev', 'SSN College of Engg', 'Full-Stack', 'Priya Nair', 'Winter-2026-B', '#ec4899', 'Active'),
-('INT-2026-06', 'Harish Balaji', 'harish.b@interns.dev', 'MIT Chromepet', 'Backend PHP', 'Karthik Raja', 'Winter-2026-B', '#3b82f6', 'Active'),
-('INT-2026-07', 'Divya Bharathi', 'divya.b@interns.dev', 'Thiagarajar College', 'Frontend React', 'Arjun Mehta', 'Winter-2026-B', '#14b8a6', 'Active'),
-('INT-2026-08', 'Pranav Kulkarni', 'pranav.k@interns.dev', 'SRM Institute', 'Full-Stack', 'Priya Nair', 'Winter-2026-B', '#f97316', 'Under Review');
+('INT-2026-01', 'Aarav Natarajan', 'aarav.n@interns.dev', 'Anna University CEG', 'Java', 'Arjun Mehta', 'Winter-2026-A', '#10b981', 'Cleared'),
+('INT-2026-02', 'Meera Sundaram', 'meera.s@interns.dev', 'PSG Tech Coimbatore', 'Python', 'Priya Nair', 'Winter-2026-A', '#06b6d4', 'Active'),
+('INT-2026-03', 'Karthik Subhash', 'karthik.s@interns.dev', 'NIT Trichy', 'React.js', 'Arjun Mehta', 'Winter-2026-A', '#8b5cf6', 'Cleared'),
+('INT-2026-04', 'Nandhini Raj', 'nandhini.r@interns.dev', 'VIT Vellore', 'DevOps', 'Karthik Raja', 'Winter-2026-A', '#f59e0b', 'Under Review'),
+('INT-2026-05', 'Siddharth Menon', 'siddharth.m@interns.dev', 'SSN College of Engg', 'Data Science', 'Priya Nair', 'Winter-2026-B', '#ec4899', 'Active'),
+('INT-2026-06', 'Pooja Venkatesh', 'pooja.v@interns.dev', 'MIT Chromepet', 'Python', 'Karthik Raja', 'Winter-2026-B', '#3b82f6', 'Active'),
+('INT-2026-07', 'Deepak Raghuraman', 'deepak.r@interns.dev', 'Thiagarajar College', 'AI', 'Arjun Mehta', 'Winter-2026-B', '#14b8a6', 'Active'),
+('INT-2026-08', 'Ishwarya Baskar', 'ishwarya.b@interns.dev', 'SRM Institute', 'Machine Learning', 'Priya Nair', 'Winter-2026-B', '#f97316', 'Under Review');
 
 INSERT INTO escape_rooms (room_code, title, category, difficulty, time_limit_mins, max_hints, description, is_active) VALUES
 ('ROOM-AUTH-01', 'Vault 401: The Broken JWT Gate', 'API & PHP Security', 'Medium', 25, 3, 'An intern accidentally pushed a flawed PHP auth guard to staging. Crack all 3 security & logic locks to restore access before the token expires.', 1),

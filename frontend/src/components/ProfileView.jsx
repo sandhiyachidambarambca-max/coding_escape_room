@@ -38,6 +38,7 @@ const ACHIEVEMENTS = [
 export default function ProfileView({
   interns = [],
   enrollments = [],
+  activeIntern = null,
   attempts = [],
   dashboard,
   selectedEnrollmentId,
@@ -56,8 +57,9 @@ export default function ProfileView({
     null;
 
   const playerIntern =
+    (!isAdminMode && activeIntern ? activeIntern : null) ||
     interns.find((i) => Number(i.id) === Number(activeEnrollment?.intern_id)) ||
-    interns[0] ||
+    (isAdminMode ? interns[0] : null) ||
     null;
 
   useEffect(() => {

@@ -260,5 +260,158 @@ class SchemaMigrator
                 ) ENGINE=InnoDB;
             ");
         }
+
+        // Ensure interns.track supports arbitrary domain names instead of legacy 4-value ENUM
+        $trackCol = $pdo->query("SHOW COLUMNS FROM interns LIKE 'track'")->fetch();
+        if ($trackCol && stripos((string) ($trackCol['Type'] ?? ''), 'enum') === 0) {
+            $pdo->exec("ALTER TABLE interns MODIFY COLUMN track VARCHAR(80) NOT NULL DEFAULT 'Pending Domain'");
+        }
+
+        // Student Domain Selection & Admin Approval Workflow columns on interns
+        $domCol = $pdo->query("SHOW COLUMNS FROM interns LIKE 'requested_domain'")->fetchColumn();
+        if ($domCol === false) {
+            $pdo->exec("
+                ALTER TABLE interns
+                ADD COLUMN requested_domain VARCHAR(80) NULL AFTER track,
+                ADD COLUMN domain_status ENUM('not_selected', 'pending', 'approved', 'rejected') NOT NULL DEFAULT 'not_selected' AFTER requested_domain,
+                ADD COLUMN domain_requested_at DATETIME NULL AFTER domain_status,
+                ADD COLUMN domain_approved_at DATETIME NULL AFTER domain_requested_at
+            ");
+
+            // Backfill already-enrolled seeded interns so existing cohorts remain approved & playable
+            $pdo->exec("
+                UPDATE interns i
+                SET
+                    i.requested_domain = i.track,
+                    i.domain_status = 'approved',
+                    i.domain_approved_at = NOW()
+                WHERE EXISTS (
+                    SELECT 1 FROM student_class_enrollments e WHERE e.intern_id = i.id
+                )
+            ");
+        }
+
+        // Rename legacy seeded intern names to fresh names & courses cleanly (preserving added students & completed progress)
+        $hasOldSeed = $pdo->query("SELECT id FROM interns WHERE intern_code = 'INT-2026-01' AND full_name = 'Kavya Ramanathan' LIMIT 1")->fetchColumn();
+        if ($hasOldSeed !== false) {
+            $renames = [
+                ['INT-2026-01', 'Aarav Natarajan', 'aarav.n@interns.dev', 'Java'],
+                ['INT-2026-02', 'Meera Sundaram', 'meera.s@interns.dev', 'Python'],
+                ['INT-2026-03', 'Karthik Subhash', 'karthik.s@interns.dev', 'React.js'],
+                ['INT-2026-04', 'Nandhini Raj', 'nandhini.r@interns.dev', 'DevOps'],
+                ['INT-2026-05', 'Siddharth Menon', 'siddharth.m@interns.dev', 'Data Science'],
+                ['INT-2026-06', 'Pooja Venkatesh', 'pooja.v@interns.dev', 'Python'],
+                ['INT-2026-07', 'Deepak Raghuraman', 'deepak.r@interns.dev', 'AI'],
+                ['INT-2026-08', 'Ishwarya Baskar', 'ishwarya.b@interns.dev', 'Machine Learning'],
+            ];
+            $updIntern = $pdo->prepare("
+                UPDATE interns
+                SET full_name = :name,
+                    email = :email,
+                    track = :track,
+                    requested_domain = :dom,
+                    domain_status = 'approved',
+                    domain_approved_at = COALESCE(domain_approved_at, NOW())
+                WHERE intern_code = :code
+            ");
+            foreach ($renames as [$code, $name, $email, $dom]) {
+                $updIntern->execute([
+                    ':name' => $name,
+                    ':email' => $email,
+                    ':track' => $dom,
+                    ':dom' => $dom,
+                    ':code' => $code,
+                ]);
+            }
+        }
+
+        // Convert legacy Backend PHP / Full-Stack classes & packs to user's domain courses (Python, Java, Web Development)
+        $legacyClasses = $pdo->query("
+            SELECT id, class_code, category
+            FROM classes
+            WHERE category IN ('Backend PHP', 'Full-Stack')
+        ")->fetchAll();
+        foreach ($legacyClasses as $lc) {
+            $cid = (int) $lc['id'];
+            if ($lc['category'] === 'Backend PHP') {
+                $newDomain = 'Python';
+                $newTitle = 'Python Engineering & Automation (100 Levels)';
+                $newCode = ($lc['class_code'] === 'CLS-BE-100') ? 'CLS-PY-100' : $lc['class_code'];
+                $newDesc = '100 sequential Python debugging, generators, async workflows, and FastAPI challenges.';
+            } elseif ($lc['class_code'] === 'CLS-003-100') {
+                $newDomain = 'Web Development';
+                $newTitle = 'Web Development Mastery (100 Levels)';
+                $newCode = $lc['class_code'];
+                $newDesc = '100 sequential HTML5, CSS Grid, Fetch API, XSS security, and Service Worker challenges.';
+            } else {
+                $newDomain = 'Java';
+                $newTitle = 'Java Enterprise Engineering (100 Levels)';
+                $newCode = ($lc['class_code'] === 'CLS-FS-100') ? 'CLS-JAVA-100' : $lc['class_code'];
+                $newDesc = 'Progressive 100-level Java coding curriculum from JVM basics to Collections, Spring Boot REST, and concurrency.';
+            }
+            $pdo->prepare("
+                UPDATE classes
+                SET class_code = :cc, title = :t, category = :cat, description = :d
+                WHERE id = :id
+            ")->execute([
+                ':cc' => $newCode,
+                ':t' => $newTitle,
+                ':cat' => $newDomain,
+                ':d' => $newDesc,
+                ':id' => $cid,
+            ]);
+            LevelGenerator::regenerateDomainForClass($pdo, $cid, $newDomain);
+        }
+
+        $legacyPacks = $pdo->query("
+            SELECT id, pack_code, category
+            FROM level_packs
+            WHERE category IN ('Backend PHP', 'Full-Stack')
+        ")->fetchAll();
+        foreach ($legacyPacks as $lp) {
+            $pid = (int) $lp['id'];
+            if ($lp['category'] === 'Backend PHP') {
+                $pDomain = 'Python';
+                $pTitle = 'Python 100 Coding Levels';
+                $pCode = ($lp['pack_code'] === 'PACK-BE-100') ? 'PACK-PY-100' : $lp['pack_code'];
+                $pDesc = '100 Python debugging, generators, decorators, asyncio, and FastAPI escape engineering levels.';
+            } else {
+                $pDomain = 'Java';
+                $pTitle = 'Java 100 Coding Levels';
+                $pCode = ($lp['pack_code'] === 'PACK-FS-100') ? 'PACK-JAVA-100' : $lp['pack_code'];
+                $pDesc = '100 sequential Java challenges covering Core Java, OOP, Streams, Spring Boot, and JVM scale bosses.';
+            }
+            $pdo->prepare("
+                UPDATE level_packs
+                SET pack_code = :pc, title = :t, category = :cat, description = :d
+                WHERE id = :id
+            ")->execute([
+                ':pc' => $pCode,
+                ':t' => $pTitle,
+                ':cat' => $pDomain,
+                ':d' => $pDesc,
+                ':id' => $pid,
+            ]);
+            LevelGenerator::regenerateDomainForPack($pdo, $pid, $pDomain);
+        }
+
+        // Normalize any leftover legacy student track labels to the 9 domains
+        $pdo->exec("UPDATE interns SET track = 'Python', requested_domain = IF(requested_domain = 'Backend PHP', 'Python', requested_domain) WHERE track = 'Backend PHP'");
+        $pdo->exec("UPDATE interns SET track = 'Java', requested_domain = IF(requested_domain = 'Full-Stack', 'Java', requested_domain) WHERE track = 'Full-Stack'");
+        $pdo->exec("UPDATE interns SET track = 'React.js', requested_domain = IF(requested_domain = 'Frontend React', 'React.js', requested_domain) WHERE track = 'Frontend React'");
+        $pdo->exec("UPDATE interns SET track = 'DevOps', requested_domain = IF(requested_domain = 'DevOps & DB', 'DevOps', requested_domain) WHERE track = 'DevOps & DB'");
+
+        // Track very first domain selection timestamp for 2-day (48-hour) domain change window
+        $firstDomCol = $pdo->query("SHOW COLUMNS FROM interns LIKE 'first_domain_chosen_at'")->fetchColumn();
+        if ($firstDomCol === false) {
+            $pdo->exec("ALTER TABLE interns ADD COLUMN first_domain_chosen_at DATETIME NULL AFTER domain_approved_at");
+            $pdo->exec("
+                UPDATE interns
+                SET first_domain_chosen_at = COALESCE(domain_requested_at, domain_approved_at, NOW())
+                WHERE first_domain_chosen_at IS NULL
+                  AND requested_domain IS NOT NULL
+                  AND requested_domain <> ''
+            ");
+        }
     }
 }

@@ -132,7 +132,18 @@ export default function LeaderboardsView({
 
   const topThree = rankedPlayers.slice(0, 3);
   const podiumOrder = [topThree[1], topThree[0], topThree[2]].filter(Boolean);
-  const tracks = ['All', 'Full-Stack', 'Backend PHP', 'Frontend React', 'DevOps & DB'];
+  const tracks = [
+    'All',
+    'Java',
+    'Python',
+    'MERN Stack',
+    'React.js',
+    'Data Science',
+    'AI',
+    'Machine Learning',
+    'DevOps',
+    'Web Development',
+  ];
 
   const periodLabel =
     period === 'weekly' ? 'Weekly (7 Days)' : period === 'monthly' ? 'Monthly (30 Days)' : 'Global All-Time';

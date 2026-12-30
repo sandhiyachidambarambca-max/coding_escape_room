@@ -19,6 +19,8 @@ import {
   HelpCircle,
   ArrowRight,
   CheckCircle2,
+  Layers,
+  Clock,
 } from 'lucide-react';
 import { getInitials } from '../utils/format';
 
@@ -46,6 +48,8 @@ const HERO_SLIDES = [
 export default function OverviewView({
   dashboard,
   enrollments = [],
+  allEnrollments = null,
+  activeIntern = null,
   rooms = [],
   authSession = null,
   selectedEnrollmentId,
@@ -69,17 +73,18 @@ export default function OverviewView({
   const isAllDone = activeSample?.status === 'Completed';
   const pct = isAllDone ? 100 : Math.round((completedLevels / Math.max(1, totalLevels)) * 100);
 
-  const rankedList = [...enrollments].sort(
+  const globalPool = Array.isArray(allEnrollments) && allEnrollments.length > 0 ? allEnrollments : enrollments;
+  const rankedList = [...globalPool].sort(
     (a, b) =>
       Number(b.completed_levels) - Number(a.completed_levels) ||
       Number(b.total_score) - Number(a.total_score)
   );
   const studentRank = activeSample
     ? Math.max(1, rankedList.findIndex((e) => String(e.id) === String(activeSample.id)) + 1)
-    : 1;
+    : globalPool.length + 1;
   const topPercent = Math.max(
     1,
-    Math.round((studentRank / Math.max(1, enrollments.length)) * 100)
+    Math.round((studentRank / Math.max(1, globalPool.length)) * 100)
   );
 
   const periodRankings = dashboard?.period_rankings || [];
@@ -170,6 +175,23 @@ export default function OverviewView({
           >
             <Trophy size={16} />
             <span>Achievements</span>
+          </button>
+
+          <button
+            type="button"
+            className="cv-rail-btn"
+            onClick={() => onNavigate('domain')}
+          >
+            <Layers size={16} />
+            <span>Domain</span>
+            {activeIntern && activeIntern.domain_status !== 'approved' && (
+              <span
+                className="badge badge-amber"
+                style={{ marginLeft: 'auto', fontSize: 9.5, padding: '2px 6px' }}
+              >
+                {activeIntern.domain_status === 'pending' ? 'Pending' : 'Select'}
+              </span>
+            )}
           </button>
 
           <button
@@ -298,6 +320,66 @@ export default function OverviewView({
               earn XP &amp; badges, climb the <strong>Leaderboard</strong>, and unlock your{' '}
               <strong>Company Reward</strong> at Level 100.
             </div>
+          </div>
+        )}
+
+        {!isAdminPreview && activeIntern && (
+          <div
+            className="card"
+            style={{
+              padding: '13px 16px',
+              borderColor:
+                activeIntern.domain_status === 'approved'
+                  ? 'rgba(16, 185, 129, 0.45)'
+                  : activeIntern.domain_status === 'pending'
+                  ? 'rgba(245, 158, 11, 0.5)'
+                  : 'rgba(34, 211, 238, 0.5)',
+              background:
+                activeIntern.domain_status === 'approved'
+                  ? 'rgba(16, 185, 129, 0.08)'
+                  : activeIntern.domain_status === 'pending'
+                  ? 'rgba(245, 158, 11, 0.09)'
+                  : 'rgba(34, 211, 238, 0.09)',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 12,
+              flexWrap: 'wrap',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              {activeIntern.domain_status === 'pending' ? (
+                <Clock size={18} color="#fbbf24" />
+              ) : activeIntern.domain_status === 'approved' ? (
+                <CheckCircle2 size={18} color="#34d399" />
+              ) : (
+                <Layers size={18} color="#22d3ee" />
+              )}
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>
+                  {activeIntern.domain_status === 'approved'
+                    ? `Active Domain: ${activeIntern.requested_domain || activeIntern.track}`
+                    : activeIntern.domain_status === 'pending'
+                    ? `Domain Pending Admin Approval: ${activeIntern.requested_domain}`
+                    : 'Choose Your Specialization Domain'}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {activeIntern.domain_status === 'approved'
+                    ? `Your 100 ${activeIntern.requested_domain || activeIntern.track} Escape Room questions are unlocked.`
+                    : activeIntern.domain_status === 'pending'
+                    ? 'Once Admin approves your requested domain, your 100 coding levels unlock automatically.'
+                    : 'Pick Java, MERN Stack, Data Science, AI, React.js, Python, Machine Learning, DevOps, or Web Development.'}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => onNavigate('domain')}
+            >
+              <Layers size={13} />{' '}
+              {activeIntern.domain_status === 'approved' ? 'Change Domain' : 'Open Domain'}
+            </button>
           </div>
         )}
 
